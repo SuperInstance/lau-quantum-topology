@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 
 /// Largest number of strands for matrices and word-problem checks.
 pub const MAX_STRANDS: usize = 256;
-/// Largest total length of free-group words followed by the word problem.
-const MAX_ARTIN_LETTERS: usize = 200_000;
+/// Limits of the word problem: word length, and letters visited.
+const MAX_REDUCTION_LETTERS: usize = 100_000;
+const MAX_REDUCTION_WORK: usize = 50_000_000;
 use nalgebra::{Complex, DMatrix};
 
 /// A single braid generator σ_i (positive) or σ_i^{-1} (negative).
@@ -120,6 +121,9 @@ impl BraidWord {
         perm
     }
 
+    /// Whether the word is the identity braid, by Dehornoy's handle reduction.
+    /// Also `false`, meaning not shown, for an invalid word, more than
+    /// `MAX_STRANDS` strands, or a reduction above the work limit.
     pub fn is_identity_trivial(&self) -> bool {
         if !self.is_valid() || self.exponent_sum() != 0 {
             return false;
@@ -130,39 +134,54 @@ impl BraidWord {
         if self.n > MAX_STRANDS {
             return false;
         }
-        // Artin's action on the free group is faithful. A letter is +-(j+1).
-        fn join(parts: &[&[i32]]) -> Vec<i32> {
-            let mut out: Vec<i32> = Vec::new();
-            for &x in parts.iter().flat_map(|p| p.iter()) {
-                if out.last() == Some(&-x) {
-                    out.pop();
+        let mut word: Vec<(usize, bool)> = self
+            .generators
+            .iter()
+            .map(|g| (g.index, g.positive))
+            .collect();
+        let mut work = 0;
+        while let Some((p, q)) = first_handle(&word, &mut work) {
+            // Drop both ends; each sigma_(i+1) inside is rewritten.
+            let (i, e) = word[p];
+            let mut middle = Vec::new();
+            for &(j, f) in &word[p + 1..q] {
+                if j == i + 1 {
+                    middle.extend([(j, !e), (i, f), (j, e)]);
                 } else {
-                    out.push(x);
+                    middle.push((j, f));
                 }
             }
-            out
-        }
-        let inverse = |w: &[i32]| w.iter().rev().map(|x| -x).collect::<Vec<i32>>();
-        let mut images: Vec<Vec<i32>> = (0..self.n as i32).map(|j| vec![j + 1]).collect();
-        for g in &self.generators {
-            let i = g.index;
-            let (a, b) = (images[i].clone(), images[i + 1].clone());
-            if g.positive {
-                images[i] = join(&[&a, &b, &inverse(&a)]);
-                images[i + 1] = a;
-            } else {
-                images[i + 1] = join(&[&inverse(&b), &a, &b]);
-                images[i] = b;
-            }
-            if images.iter().map(Vec::len).sum::<usize>() > MAX_ARTIN_LETTERS {
+            word.splice(p..=q, middle);
+            work += word.len();
+            if word.len() > MAX_REDUCTION_LETTERS || work > MAX_REDUCTION_WORK {
                 return false;
             }
         }
-        images
-            .iter()
-            .enumerate()
-            .all(|(j, w)| w[..] == [j as i32 + 1])
+        // A word with no handle is trivial only if it is empty. A search cut
+        // short by the limit leaves a word that is not empty.
+        word.is_empty()
     }
+}
+
+/// The handle that closes first: two opposite letters of one index with only
+/// higher indices between them.
+fn first_handle(word: &[(usize, bool)], work: &mut usize) -> Option<(usize, usize)> {
+    for (q, &(j, f)) in word.iter().enumerate() {
+        for p in (0..q).rev() {
+            *work += 1;
+            let (k, e) = word[p];
+            if k <= j {
+                if k == j && e != f {
+                    return Some((p, q));
+                }
+                break;
+            }
+        }
+        if *work > MAX_REDUCTION_WORK {
+            return None;
+        }
+    }
+    None
 }
 
 /// Build the unreduced Burau generator matrix for σ_i.

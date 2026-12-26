@@ -166,3 +166,13 @@ fn modular_relation_and_odd_input() {
         .apply(&[C::new(1.0, 0.0)])
         .is_empty());
 }
+
+#[test]
+fn a_word_times_its_inverse_is_trivial_when_long() {
+    let mut w = lau_quantum_topology::BraidWord::identity(3);
+    for _ in 0..30 {
+        w.sigma(0).sigma_inv(1);
+    }
+    assert!(w.compose(&w.inverse()).is_identity_trivial());
+    assert!(!w.compose(&w).is_identity_trivial());
+}
