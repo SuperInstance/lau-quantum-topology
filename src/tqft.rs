@@ -6,7 +6,7 @@
 //!
 //! from the category of d-dimensional cobordisms to complex vector spaces.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// A 2D TQFT functor.
 ///
@@ -47,7 +47,6 @@ impl TQFT2D {
     /// Create the 2D TQFT associated with SU(2)_k Chern-Simons theory.
     /// For k=1 (level 1), this gives a 2-dimensional Frobenius algebra.
     pub fn su2_level(k: usize) -> Self {
-
         // Idempotent basis e_i: e_i e_i = e_i, counit S_0i^2. Levels above 1000
         // give an empty algebra, which fails verify_frobenius.
         let dim = if k > 1000 { 0 } else { k + 1 };
@@ -69,12 +68,10 @@ impl TQFT2D {
             delta,
             epsilon,
         }
-    
-}
+    }
 
     /// Verify the Frobenius condition: (1 ⊗ μ) ∘ (δ ⊗ 1) = δ ∘ μ = (μ ⊗ 1) ∘ (1 ⊗ δ).
     pub fn verify_frobenius(&self) -> bool {
-
         let n = self.dimension;
         let square = |m: &[Vec<f64>]| m.len() == n && m.iter().all(|r| r.len() == n);
         if n == 0
@@ -95,8 +92,7 @@ impl TQFT2D {
                     && one(self.delta[i][i] * self.epsilon[i])
                     && (self.mu[i][i] * self.epsilon[i]).abs() > 1e-12
             })
-    
-}
+    }
 
     /// Assign a vector space to a circle (Z(S^1)).
     /// Value on the closed surface of this genus, for an algebra that passes
@@ -176,7 +172,6 @@ impl TQFT3D {
 
     /// Reshetikhin-Turaev TQFT for SU(2)_k.
     pub fn su2_rt(k: usize) -> Self {
-
         // D^2 = sum of [n]^2 over n = 1..k+1 = (k+2) / (2 sin^2(pi/(k+2))).
         let r = k as f64 + 2.0;
         Self {
@@ -186,31 +181,26 @@ impl TQFT3D {
             level: Some(k),
             turaev_viro: false,
         }
-    
-}
+    }
 
     /// Turaev-Viro TQFT for SU(2)_k.
     pub fn su2_tv(k: usize) -> Self {
-
         Self {
             name: format!("TV SU(2)_{}", k),
             turaev_viro: true,
             ..Self::su2_rt(k)
         }
-    
-}
+    }
 
     /// Compute Z(S³) = 1/D².
     /// Invariant of the 3-sphere: 1/D (Reshetikhin-Turaev) or 1/D^2 (Turaev-Viro).
     pub fn partition_sphere(&self) -> f64 {
-
         if self.turaev_viro {
             1.0 / self.total_quantum_dimension_sq
         } else {
             1.0 / self.total_quantum_dimension_sq.sqrt()
         }
-    
-}
+    }
 
     /// Compute Z(S¹ × S²).
     pub fn partition_s1xs2(&self) -> f64 {
@@ -221,7 +211,6 @@ impl TQFT3D {
 
     /// Compute Z(S³) using the Verlinde formula.
     pub fn verlinde_dimension(&self, genus: usize) -> f64 {
-
         if genus == 0 {
             return 1.0;
         }
@@ -239,8 +228,7 @@ impl TQFT3D {
         } else {
             rt
         }
-    
-}
+    }
 }
 
 #[cfg(test)]

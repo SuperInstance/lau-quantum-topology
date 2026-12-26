@@ -35,7 +35,11 @@ impl Lcg {
         (0..len)
             .map(|_| {
                 let x = self.below(n as u64 - 1) as i32 + 1;
-                if self.below(2) == 0 { x } else { -x }
+                if self.below(2) == 0 {
+                    x
+                } else {
+                    -x
+                }
             })
             .collect()
     }
@@ -49,7 +53,10 @@ fn jones_of_tabulated_knots() {
         close(v(2, &[1, 1, 1], t), r(t + t.powi(3) - t.powi(4)));
         close(v(2, &[-1, -1, -1], t), r(1.0 / t + t.powi(-3) - t.powi(-4)));
         close(v(2, &[1, 1], t), r(-t.sqrt() - t.powf(2.5)));
-        close(v(3, &[1, -2, 1, -2], t), r(t * t - t + 1.0 - 1.0 / t + t.powi(-2)));
+        close(
+            v(3, &[1, -2, 1, -2], t),
+            r(t * t - t + 1.0 - 1.0 / t + t.powi(-2)),
+        );
         close(v(2, &[], t), r(-t.sqrt() - 1.0 / t.sqrt()));
     }
 }
@@ -110,7 +117,11 @@ fn ising_sigma_squared_contains_the_fermion() {
     // Ribbon relation: (R^{aa}_c)^2 = theta_c / theta_a^2.
     for (a, (r1, r2), c2) in [
         (AnyonType::Ising, ising_r_matrix(), AnyonType::Psi),
-        (AnyonType::Fibonacci, fibonacci_r_matrix(), AnyonType::Fibonacci),
+        (
+            AnyonType::Fibonacci,
+            fibonacci_r_matrix(),
+            AnyonType::Fibonacci,
+        ),
     ] {
         let inv = (a.topological_spin() * a.topological_spin()).inv();
         close(r1 * r1, inv);
@@ -137,7 +148,10 @@ fn su2_dimensions() {
 
 #[test]
 fn modular_relation_and_odd_input() {
-    for mut m in [ModularTensorCategory::fibonacci(), ModularTensorCategory::ising()] {
+    for mut m in [
+        ModularTensorCategory::fibonacci(),
+        ModularTensorCategory::ising(),
+    ] {
         assert!(m.verify_modular_relation());
         m.t_matrix[1][1] = -m.t_matrix[1][1];
         assert!(!m.verify_modular_relation());
@@ -148,5 +162,7 @@ fn modular_relation_and_odd_input() {
     assert!(jones_polynomial(&bad, C::new(2.0, 0.0)).re.is_nan());
     assert!(!bad.word.is_identity_trivial());
     assert!(v(2, &[1; 40], 2.0).re.is_nan());
-    assert!(TopologicalGate::cnot().apply(&[C::new(1.0, 0.0)]).is_empty());
+    assert!(TopologicalGate::cnot()
+        .apply(&[C::new(1.0, 0.0)])
+        .is_empty());
 }

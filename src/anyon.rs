@@ -3,8 +3,8 @@
 //! Supports Fibonacci anyons and Ising anyons with their fusion rules,
 //! braiding matrices (R-matrices), and F-matrices (recoupling).
 
-use serde::{Serialize, Deserialize};
 use nalgebra::{Complex, DMatrix};
+use serde::{Deserialize, Serialize};
 
 /// The vacuum (trivial) anyon label.
 pub const VACUUM: &str = "1";
@@ -92,14 +92,12 @@ pub struct FusionResult {
 /// Compute the fusion of two Fibonacci anyons: τ × τ = 1 + τ
 pub fn fuse_fibonacci(a: &AnyonType, b: &AnyonType) -> FusionResult {
     match (a, b) {
-        (AnyonType::Vacuum, x) | (x, AnyonType::Vacuum) => {
-            FusionResult { outcomes: vec![x.clone()] }
-        }
-        (AnyonType::Fibonacci, AnyonType::Fibonacci) => {
-            FusionResult {
-                outcomes: vec![AnyonType::Vacuum, AnyonType::Fibonacci],
-            }
-        }
+        (AnyonType::Vacuum, x) | (x, AnyonType::Vacuum) => FusionResult {
+            outcomes: vec![x.clone()],
+        },
+        (AnyonType::Fibonacci, AnyonType::Fibonacci) => FusionResult {
+            outcomes: vec![AnyonType::Vacuum, AnyonType::Fibonacci],
+        },
         _ => FusionResult { outcomes: vec![] },
     }
 }
@@ -107,17 +105,15 @@ pub fn fuse_fibonacci(a: &AnyonType, b: &AnyonType) -> FusionResult {
 /// Compute the fusion of two Ising anyons.
 /// σ × σ = 1 + ψ, σ × ψ = σ, ψ × ψ = 1
 pub fn fuse_ising(a: &AnyonType, b: &AnyonType) -> FusionResult {
-
-        use AnyonType::{Ising, Psi, Vacuum};
-        let outcomes = match (a, b) {
-            (Vacuum, x) | (x, Vacuum) if matches!(x, Vacuum | Psi | Ising) => vec![x.clone()],
-            (Ising, Ising) => vec![Vacuum, Psi],
-            (Ising, Psi) | (Psi, Ising) => vec![Ising],
-            (Psi, Psi) => vec![Vacuum],
-            _ => vec![],
-        };
-        FusionResult { outcomes }
-    
+    use AnyonType::{Ising, Psi, Vacuum};
+    let outcomes = match (a, b) {
+        (Vacuum, x) | (x, Vacuum) if matches!(x, Vacuum | Psi | Ising) => vec![x.clone()],
+        (Ising, Ising) => vec![Vacuum, Psi],
+        (Ising, Psi) | (Psi, Ising) => vec![Ising],
+        (Psi, Psi) => vec![Vacuum],
+        _ => vec![],
+    };
+    FusionResult { outcomes }
 }
 
 /// R-matrix (braiding matrix) for Fibonacci anyons.
@@ -143,12 +139,16 @@ pub fn fibonacci_f_matrix() -> DMatrix<Complex<f64>> {
     // F-matrix:
     // | inv_phi    1/sqrt(phi) |
     // | 1/sqrt(phi)  -inv_phi  |
-    DMatrix::from_row_slice(2, 2, &[
-        Complex::new(inv_phi, 0.0),
-        Complex::new(1.0 / phi.sqrt(), 0.0),
-        Complex::new(1.0 / phi.sqrt(), 0.0),
-        Complex::new(-inv_phi, 0.0),
-    ])
+    DMatrix::from_row_slice(
+        2,
+        2,
+        &[
+            Complex::new(inv_phi, 0.0),
+            Complex::new(1.0 / phi.sqrt(), 0.0),
+            Complex::new(1.0 / phi.sqrt(), 0.0),
+            Complex::new(-inv_phi, 0.0),
+        ],
+    )
 }
 
 /// R-matrix for Ising anyons.
@@ -169,12 +169,16 @@ pub fn ising_r_matrix() -> (Complex<f64>, Complex<f64>) {
 pub fn ising_f_matrix() -> DMatrix<Complex<f64>> {
     // Ising F-matrix for σσσ recoupling is the 2×2 Hadamard-like matrix
     let inv_sqrt2 = 1.0 / 2.0_f64.sqrt();
-    DMatrix::from_row_slice(2, 2, &[
-        Complex::new(inv_sqrt2, 0.0),
-        Complex::new(inv_sqrt2, 0.0),
-        Complex::new(inv_sqrt2, 0.0),
-        Complex::new(-inv_sqrt2, 0.0),
-    ])
+    DMatrix::from_row_slice(
+        2,
+        2,
+        &[
+            Complex::new(inv_sqrt2, 0.0),
+            Complex::new(inv_sqrt2, 0.0),
+            Complex::new(inv_sqrt2, 0.0),
+            Complex::new(-inv_sqrt2, 0.0),
+        ],
+    )
 }
 
 #[cfg(test)]

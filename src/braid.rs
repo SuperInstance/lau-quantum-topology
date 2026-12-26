@@ -4,7 +4,7 @@
 //! - σ_i σ_j = σ_j σ_i for |i-j| ≥ 2 (far commutativity)
 //! - σ_i σ_{i+1} σ_i = σ_{i+1} σ_i σ_{i+1} (Yang-Baxter / braid relation)
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Largest number of strands for matrices and word-problem checks.
 pub const MAX_STRANDS: usize = 256;
@@ -21,15 +21,24 @@ pub struct BraidGenerator {
 
 impl BraidGenerator {
     pub fn sigma(index: usize) -> Self {
-        Self { index, positive: true }
+        Self {
+            index,
+            positive: true,
+        }
     }
 
     pub fn sigma_inv(index: usize) -> Self {
-        Self { index, positive: false }
+        Self {
+            index,
+            positive: false,
+        }
     }
 
     pub fn inverse(&self) -> Self {
-        Self { index: self.index, positive: !self.positive }
+        Self {
+            index: self.index,
+            positive: !self.positive,
+        }
     }
 }
 
@@ -52,7 +61,10 @@ pub struct BraidWord {
 
 impl BraidWord {
     pub fn identity(n: usize) -> Self {
-        Self { n, generators: vec![] }
+        Self {
+            n,
+            generators: vec![],
+        }
     }
 
     pub fn sigma(&mut self, index: usize) -> &mut Self {
@@ -77,31 +89,27 @@ impl BraidWord {
     }
 
     pub fn is_valid(&self) -> bool {
-
         self.generators
             .iter()
             .all(|g| g.index.checked_add(1).is_some_and(|j| j < self.n))
-    
-}
+    }
 
     pub fn compose(&self, other: &BraidWord) -> BraidWord {
-
         // A braid on fewer strands sits in the larger group.
         let mut result = self.clone();
         result.n = self.n.max(other.n);
         result.generators.extend(other.generators.iter().cloned());
         result
-    
-}
+    }
 
     pub fn exponent_sum(&self) -> i64 {
-
-        self.generators.iter().map(|g| if g.positive { 1i64 } else { -1i64 }).sum()
-    
-}
+        self.generators
+            .iter()
+            .map(|g| if g.positive { 1i64 } else { -1i64 })
+            .sum()
+    }
 
     pub fn to_permutation(&self) -> Vec<usize> {
-
         if !self.is_valid() || self.n > 1 << 16 {
             return Vec::new();
         }
@@ -110,11 +118,9 @@ impl BraidWord {
             perm.swap(gen.index, gen.index + 1);
         }
         perm
-    
-}
+    }
 
     pub fn is_identity_trivial(&self) -> bool {
-
         if !self.is_valid() || self.exponent_sum() != 0 {
             return false;
         }
@@ -152,9 +158,11 @@ impl BraidWord {
                 return false;
             }
         }
-        images.iter().enumerate().all(|(j, w)| w[..] == [j as i32 + 1])
-    
-}
+        images
+            .iter()
+            .enumerate()
+            .all(|(j, w)| w[..] == [j as i32 + 1])
+    }
 }
 
 /// Build the unreduced Burau generator matrix for σ_i.
@@ -183,20 +191,19 @@ pub struct Braid {
 
 impl Braid {
     pub fn new(word: BraidWord) -> Self {
-
         Self { word }
-    
-}
+    }
 
     pub fn identity(n: usize) -> Self {
-        Self { word: BraidWord::identity(n) }
+        Self {
+            word: BraidWord::identity(n),
+        }
     }
 
     /// Compute the unreduced Burau representation matrix (n × n).
     /// Product of the generator matrices in word order. Empty (0 by 0) for an
     /// invalid word or more than `MAX_STRANDS` strands.
     pub fn burau_matrix(&self, t: Complex<f64>) -> DMatrix<Complex<f64>> {
-
         let n = self.word.n;
         if !self.word.is_valid() || n > MAX_STRANDS {
             return DMatrix::zeros(0, 0);
@@ -215,13 +222,11 @@ impl Braid {
             mat *= g;
         }
         mat
-    
-}
+    }
 
     /// Compute the reduced Burau representation matrix ((n-1) × (n-1)).
     /// Uses direct computation of the reduced representation.
     pub fn reduced_burau_matrix(&self, t: Complex<f64>) -> DMatrix<Complex<f64>> {
-
         let n = self.word.n;
         if n <= 1 || n > MAX_STRANDS || !self.word.is_valid() {
             return DMatrix::zeros(0, 0);
@@ -249,8 +254,7 @@ impl Braid {
             mat *= g;
         }
         mat
-    
-}
+    }
 
     /// Verify far commutativity: σ_i σ_j = σ_j σ_i for |i-j| ≥ 2.
     pub fn verify_far_commutativity(n: usize, i: usize, j: usize, t: Complex<f64>) -> bool {
@@ -317,7 +321,9 @@ impl std::fmt::Display for Braid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "B{}(", self.word.n)?;
         for (i, gen) in self.word.generators.iter().enumerate() {
-            if i > 0 { write!(f, " ")?; }
+            if i > 0 {
+                write!(f, " ")?;
+            }
             write!(f, "{}", gen)?;
         }
         write!(f, ")")
@@ -361,7 +367,10 @@ mod tests {
         bw.sigma(0).sigma(1);
         assert!(bw.is_valid());
 
-        let bw2 = BraidWord { n: 3, generators: vec![BraidGenerator::sigma(2)] };
+        let bw2 = BraidWord {
+            n: 3,
+            generators: vec![BraidGenerator::sigma(2)],
+        };
         assert!(!bw2.is_valid());
     }
 
