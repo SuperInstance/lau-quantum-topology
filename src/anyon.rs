@@ -18,6 +18,8 @@ pub enum AnyonType {
     Fibonacci,
     /// Ising anyons: σ (non-abelian) and ψ (fermion)
     Ising,
+    /// The fermion of the Ising theory (`Ising` is its sigma).
+    Psi,
 }
 
 impl AnyonType {
@@ -35,13 +37,14 @@ impl AnyonType {
                 let phi = std::f64::consts::PI / 8.0;
                 Complex::new(phi.cos(), phi.sin())
             }
+            AnyonType::Psi => Complex::new(-1.0, 0.0),
         }
     }
 
     /// Quantum dimension of this anyon type.
     pub fn quantum_dimension(&self) -> f64 {
         match self {
-            AnyonType::Vacuum => 1.0,
+            AnyonType::Vacuum | AnyonType::Psi => 1.0,
             AnyonType::Fibonacci => (1.0 + 5.0_f64.sqrt()) / 2.0, // golden ratio φ
             AnyonType::Ising => 2.0_f64.sqrt(),
         }
@@ -104,18 +107,17 @@ pub fn fuse_fibonacci(a: &AnyonType, b: &AnyonType) -> FusionResult {
 /// Compute the fusion of two Ising anyons.
 /// σ × σ = 1 + ψ, σ × ψ = σ, ψ × ψ = 1
 pub fn fuse_ising(a: &AnyonType, b: &AnyonType) -> FusionResult {
-    match (a, b) {
-        (AnyonType::Vacuum, x) | (x, AnyonType::Vacuum) => {
-            FusionResult { outcomes: vec![x.clone()] }
-        }
-        (AnyonType::Ising, AnyonType::Ising) => {
-            FusionResult {
-                outcomes: vec![AnyonType::Vacuum, AnyonType::Ising],
-            }
-        }
-        // In a full Ising model we'd also have ψ, but we simplify
-        _ => FusionResult { outcomes: vec![] },
-    }
+
+        use AnyonType::{Ising, Psi, Vacuum};
+        let outcomes = match (a, b) {
+            (Vacuum, x) | (x, Vacuum) if matches!(x, Vacuum | Psi | Ising) => vec![x.clone()],
+            (Ising, Ising) => vec![Vacuum, Psi],
+            (Ising, Psi) | (Psi, Ising) => vec![Ising],
+            (Psi, Psi) => vec![Vacuum],
+            _ => vec![],
+        };
+        FusionResult { outcomes }
+    
 }
 
 /// R-matrix (braiding matrix) for Fibonacci anyons.
@@ -207,7 +209,7 @@ mod tests {
         let result = fuse_ising(&AnyonType::Ising, &AnyonType::Ising);
         assert_eq!(result.outcomes.len(), 2);
         assert!(result.outcomes.contains(&AnyonType::Vacuum));
-        assert!(result.outcomes.contains(&AnyonType::Ising));
+        assert!(result.outcomes.contains(&AnyonType::Psi));
     }
 
     #[test]

@@ -27,3 +27,7 @@ pub use gates::TopologicalGate;
 pub use jones::jones_polynomial;
 pub use tqft::{TQFT2D, TQFT3D};
 pub use mtc::{ModularTensorCategory, FusionRule, SimpleObject};
+
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;

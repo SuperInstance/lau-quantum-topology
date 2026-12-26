@@ -7,7 +7,6 @@
 //! from the category of d-dimensional cobordisms to complex vector spaces.
 
 use serde::{Serialize, Deserialize};
-use nalgebra::DMatrix;
 
 /// A 2D TQFT functor.
 ///
@@ -48,68 +47,70 @@ impl TQFT2D {
     /// Create the 2D TQFT associated with SU(2)_k Chern-Simons theory.
     /// For k=1 (level 1), this gives a 2-dimensional Frobenius algebra.
     pub fn su2_level(k: usize) -> Self {
-        let dim = k + 1;
-        let name = format!("SU(2)_{} 2D TQFT", k);
 
-        // Simplified: use quantum numbers q_i = [i+1]_q for the algebra structure
-        let _q = (std::f64::consts::PI / (k as f64 + 2.0)).cos() * 2.0;
-
-        // Multiplication: simplified diagonal structure
+        // Idempotent basis e_i: e_i e_i = e_i, counit S_0i^2. Levels above 1000
+        // give an empty algebra, which fails verify_frobenius.
+        let dim = if k > 1000 { 0 } else { k + 1 };
+        let h = std::f64::consts::PI / (k as f64 + 2.0);
+        let epsilon: Vec<f64> = (0..dim)
+            .map(|i| 2.0 / (k as f64 + 2.0) * ((i + 1) as f64 * h).sin().powi(2))
+            .collect();
         let mut mu = vec![vec![0.0; dim]; dim];
-        for i in 0..dim {
-            mu[i][i] = 1.0;
-        }
-
-        // Unit
-        let mut eta = vec![0.0; dim];
-        eta[0] = 1.0;
-
-        // Comultiplication
         let mut delta = vec![vec![0.0; dim]; dim];
         for i in 0..dim {
-            delta[i][i] = 1.0;
+            mu[i][i] = 1.0;
+            delta[i][i] = 1.0 / epsilon[i];
         }
-
-        // Counit
-        let mut epsilon = vec![0.0; dim];
-        epsilon[0] = 1.0;
-
         Self {
-            name,
+            name: format!("SU(2)_{} 2D TQFT", k),
             dimension: dim,
             mu,
-            eta,
+            eta: vec![1.0; dim],
             delta,
             epsilon,
         }
-    }
+    
+}
 
     /// Verify the Frobenius condition: (1 ⊗ μ) ∘ (δ ⊗ 1) = δ ∘ μ = (μ ⊗ 1) ∘ (1 ⊗ δ).
     pub fn verify_frobenius(&self) -> bool {
-        // Simplified check: verify the Frobenius relation holds
-        // For a proper implementation we'd check the full relation
-        // Here we check μ and ε are consistent (non-degenerate pairing)
+
         let n = self.dimension;
-
-        // Check that the pairing β(a,b) = ε(μ(a⊗b)) is non-degenerate
-        let mut pairing = DMatrix::zeros(n, n);
-        for i in 0..n {
-            for j in 0..n {
-                let mut sum = 0.0;
-                for k in 0..n {
-                    if k < self.mu.len() && i < self.mu[k].len() && j < self.epsilon.len() {
-                        sum += self.mu[k][i] * self.epsilon[j]; // simplified
-                    }
-                }
-                pairing[(i, j)] = sum;
-            }
+        let square = |m: &[Vec<f64>]| m.len() == n && m.iter().all(|r| r.len() == n);
+        if n == 0
+            || !square(&self.mu)
+            || !square(&self.delta)
+            || self.eta.len() != n
+            || self.epsilon.len() != n
+        {
+            return false;
         }
-
-        // The pairing matrix should be invertible (non-degenerate)
-        pairing.determinant().abs() > 1e-10 || n == 1
-    }
+        let one = |x: f64| (x - 1.0).abs() < 1e-9;
+        let diagonal = (0..n)
+            .all(|i| (0..n).all(|j| i == j || (self.mu[i][j] == 0.0 && self.delta[i][j] == 0.0)));
+        // Unit, counit and non-degenerate pairing, in the diagonal basis.
+        diagonal
+            && (0..n).all(|i| {
+                one(self.mu[i][i] * self.eta[i])
+                    && one(self.delta[i][i] * self.epsilon[i])
+                    && (self.mu[i][i] * self.epsilon[i]).abs() > 1e-12
+            })
+    
+}
 
     /// Assign a vector space to a circle (Z(S^1)).
+    /// Value on the closed surface of this genus, for an algebra that passes
+    /// `verify_frobenius`: sum of `(mu_ii epsilon_i)^(1-genus)`. NaN otherwise.
+    pub fn partition_function(&self, genus: usize) -> f64 {
+        if !self.verify_frobenius() {
+            return f64::NAN;
+        }
+        let power = 1i32.saturating_sub(genus.min(1 << 20) as i32);
+        (0..self.dimension)
+            .map(|i| (self.mu[i][i] * self.epsilon[i]).powi(power))
+            .sum()
+    }
+
     pub fn circle(&self) -> usize {
         self.dimension
     }
@@ -130,10 +131,11 @@ impl TQFT2D {
     }
 
     /// Verify monoidality: Z(Σ₁ ⊔ Σ₂) ≅ Z(Σ₁) ⊗ Z(Σ₂).
+    /// Only checks that the state space is not zero; monoidality is not tested.
     pub fn verify_monoidality(&self) -> bool {
         // Circle ⊔ Circle should give dimension²
         let one_circle = self.circle();
-        let two_circles = one_circle * one_circle;
+        let two_circles = one_circle.saturating_mul(one_circle);
         // This is automatically satisfied for any Frobenius algebra
         two_circles > 0
     }
@@ -152,6 +154,12 @@ pub struct TQFT3D {
     pub mtc_label: String,
     /// Total quantum dimension D² = Σ d_i².
     pub total_quantum_dimension_sq: f64,
+    /// Level k when the theory is SU(2)_k.
+    #[serde(default)]
+    pub level: Option<usize>,
+    /// Turaev-Viro (true) or Reshetikhin-Turaev (false).
+    #[serde(default)]
+    pub turaev_viro: bool,
 }
 
 impl TQFT3D {
@@ -161,40 +169,48 @@ impl TQFT3D {
             name: name.into(),
             mtc_label: mtc_label.into(),
             total_quantum_dimension_sq: d_sq,
+            level: None,
+            turaev_viro: false,
         }
     }
 
     /// Reshetikhin-Turaev TQFT for SU(2)_k.
     pub fn su2_rt(k: usize) -> Self {
-        // D² = Σ_{j=0}^{k/2} [2j+1]_q²
-        // where [n]_q is the quantum integer
-        let mut d_sq = 0.0;
-        for j in 0..=k {
-            let n = (2 * j + 1) as f64;
-            // Quantum dimension for spin j: sin((2j+1)π/(k+2)) / sin(π/(k+2))
-            let qdim = ((n * std::f64::consts::PI / (k as f64 + 2.0)).sin()
-                / (std::f64::consts::PI / (k as f64 + 2.0)).sin())
-                .powi(2);
-            d_sq += qdim;
-        }
 
+        // D^2 = sum of [n]^2 over n = 1..k+1 = (k+2) / (2 sin^2(pi/(k+2))).
+        let r = k as f64 + 2.0;
         Self {
             name: format!("RT SU(2)_{}", k),
             mtc_label: format!("SU(2)_{}", k),
-            total_quantum_dimension_sq: d_sq,
+            total_quantum_dimension_sq: r / (2.0 * (std::f64::consts::PI / r).sin().powi(2)),
+            level: Some(k),
+            turaev_viro: false,
         }
-    }
+    
+}
 
     /// Turaev-Viro TQFT for SU(2)_k.
     pub fn su2_tv(k: usize) -> Self {
-        // D² for Turaev-Viro = Σ d_i² where d_i are quantum dimensions
-        Self::su2_rt(k) // Same quantum dimensions, different construction
-    }
+
+        Self {
+            name: format!("TV SU(2)_{}", k),
+            turaev_viro: true,
+            ..Self::su2_rt(k)
+        }
+    
+}
 
     /// Compute Z(S³) = 1/D².
+    /// Invariant of the 3-sphere: 1/D (Reshetikhin-Turaev) or 1/D^2 (Turaev-Viro).
     pub fn partition_sphere(&self) -> f64 {
-        1.0 / self.total_quantum_dimension_sq
-    }
+
+        if self.turaev_viro {
+            1.0 / self.total_quantum_dimension_sq
+        } else {
+            1.0 / self.total_quantum_dimension_sq.sqrt()
+        }
+    
+}
 
     /// Compute Z(S¹ × S²).
     pub fn partition_s1xs2(&self) -> f64 {
@@ -205,14 +221,26 @@ impl TQFT3D {
 
     /// Compute Z(S³) using the Verlinde formula.
     pub fn verlinde_dimension(&self, genus: usize) -> f64 {
-        // dim Z(Σ_g) = D^{2-2g} * Σ_i (d_i / D)^{2-2g}
-        // For genus 0: D^2 * Σ (d_i/D)^2 = D^2 * D^2/D^2 = D^2... simplified
+
         if genus == 0 {
-            1.0
-        } else {
-            self.total_quantum_dimension_sq.powi(1 - genus as i32)
+            return 1.0;
         }
-    }
+        // Needs every quantum dimension, known here only for SU(2)_k.
+        let Some(k) = self.level.filter(|&k| k <= 100_000) else {
+            return f64::NAN;
+        };
+        let r = k as f64 + 2.0;
+        let power = genus.min(1 << 20) as i32 - 1;
+        let rt: f64 = (1..=k + 1)
+            .map(|n| (r / (2.0 * (n as f64 * std::f64::consts::PI / r).sin().powi(2))).powi(power))
+            .sum();
+        if self.turaev_viro {
+            rt * rt
+        } else {
+            rt
+        }
+    
+}
 }
 
 #[cfg(test)]
@@ -275,6 +303,6 @@ mod tests {
     fn test_3d_tqft_from_mtc() {
         let tqft = TQFT3D::from_mtc("test", "SU(2)_3", 4.0);
         assert_eq!(tqft.name, "test");
-        assert!((tqft.partition_sphere() - 0.25).abs() < 1e-10);
+        assert!((tqft.partition_sphere() - 0.5).abs() < 1e-10);
     }
 }

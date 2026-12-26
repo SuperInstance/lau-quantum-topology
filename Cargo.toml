@@ -1,8 +1,9 @@
 [package]
 name = "lau-quantum-topology"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
+exclude = ["AGENT.md", "CLAUDE.md", "memory/", "target/"]
 repository = "https://github.com/SuperInstance/lau-quantum-topology"
 description = "Topological quantum computing for agent reasoning — anyons, braids, TQFT, and modular tensor categories"
 
