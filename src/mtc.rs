@@ -6,8 +6,20 @@
 //! - Quantum dimensions from fusion rules
 //! - Verlinde formula for fusion coefficients
 
-use serde::{Serialize, Deserialize};
 use nalgebra::{Complex, DMatrix};
+use serde::{Deserialize, Serialize};
+
+/// Largest rank checked.
+const MAX_RANK: usize = 64;
+
+/// 0 by 0 unless the rows form a square matrix of rank at most `MAX_RANK`.
+fn square_matrix(rows: &[Vec<Complex<f64>>]) -> DMatrix<Complex<f64>> {
+    let n = rows.len();
+    if n > MAX_RANK || rows.iter().any(|r| r.len() != n) {
+        return DMatrix::zeros(0, 0);
+    }
+    DMatrix::from_fn(n, n, |i, j| rows[i][j])
+}
 
 /// A simple object in a modular tensor category.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -24,7 +36,11 @@ pub struct SimpleObject {
 
 impl SimpleObject {
     /// Create a new simple object.
-    pub fn new(label: impl Into<String>, quantum_dimension: f64, twist_fraction: (i64, i64)) -> Self {
+    pub fn new(
+        label: impl Into<String>,
+        quantum_dimension: f64,
+        twist_fraction: (i64, i64),
+    ) -> Self {
         Self {
             label: label.into(),
             quantum_dimension,
@@ -71,8 +87,16 @@ impl FusionRule {
     }
 
     /// Create a fusion rule with multiple outcomes.
-    pub fn multi(a: impl Into<String>, b: impl Into<String>, outcomes: Vec<(String, usize)>) -> Self {
-        Self { a: a.into(), b: b.into(), outcomes }
+    pub fn multi(
+        a: impl Into<String>,
+        b: impl Into<String>,
+        outcomes: Vec<(String, usize)>,
+    ) -> Self {
+        Self {
+            a: a.into(),
+            b: b.into(),
+            outcomes,
+        }
     }
 }
 
@@ -105,10 +129,7 @@ impl ModularTensorCategory {
             FusionRule::simple("1", "1", "1"),
             FusionRule::simple("1", "τ", "τ"),
             FusionRule::simple("τ", "1", "τ"),
-            FusionRule::multi("τ", "τ", vec![
-                ("1".to_string(), 1),
-                ("τ".to_string(), 1),
-            ]),
+            FusionRule::multi("τ", "τ", vec![("1".to_string(), 1), ("τ".to_string(), 1)]),
         ];
 
         // S-matrix for Fibonacci MTC (unitary normalization):
@@ -118,7 +139,7 @@ impl ModularTensorCategory {
         let phi = (1.0 + 5.0_f64.sqrt()) / 2.0;
         let d_sq = 1.0 + phi * phi;
         let d = d_sq.sqrt();
-        let s11 = -1.0 / d;  // S_{τ,τ}
+        let s11 = -1.0 / d; // S_{τ,τ}
         let s_matrix = vec![
             vec![Complex::new(1.0 / d, 0.0), Complex::new(phi / d, 0.0)],
             vec![Complex::new(phi / d, 0.0), Complex::new(s11, 0.0)],
@@ -132,7 +153,10 @@ impl ModularTensorCategory {
         let tau_angle = 4.0 * std::f64::consts::PI / 5.0;
         let t_matrix = vec![
             vec![Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)],
-            vec![Complex::new(0.0, 0.0), Complex::new(tau_angle.cos(), tau_angle.sin())],
+            vec![
+                Complex::new(0.0, 0.0),
+                Complex::new(tau_angle.cos(), tau_angle.sin()),
+            ],
         ];
 
         Self {
@@ -163,10 +187,7 @@ impl ModularTensorCategory {
             FusionRule::simple("ψ", "ψ", "1"),
             FusionRule::simple("σ", "ψ", "σ"),
             FusionRule::simple("ψ", "σ", "σ"),
-            FusionRule::multi("σ", "σ", vec![
-                ("1".to_string(), 1),
-                ("ψ".to_string(), 1),
-            ]),
+            FusionRule::multi("σ", "σ", vec![("1".to_string(), 1), ("ψ".to_string(), 1)]),
         ];
 
         // S-matrix for Ising:
@@ -174,17 +195,41 @@ impl ModularTensorCategory {
         let inv2 = 0.5;
         let sqrt2 = 2.0_f64.sqrt();
         let s_matrix = vec![
-            vec![Complex::new(inv2, 0.0), Complex::new(inv2, 0.0), Complex::new(sqrt2 * inv2, 0.0)],
-            vec![Complex::new(inv2, 0.0), Complex::new(inv2, 0.0), Complex::new(-sqrt2 * inv2, 0.0)],
-            vec![Complex::new(sqrt2 * inv2, 0.0), Complex::new(-sqrt2 * inv2, 0.0), Complex::new(0.0, 0.0)],
+            vec![
+                Complex::new(inv2, 0.0),
+                Complex::new(inv2, 0.0),
+                Complex::new(sqrt2 * inv2, 0.0),
+            ],
+            vec![
+                Complex::new(inv2, 0.0),
+                Complex::new(inv2, 0.0),
+                Complex::new(-sqrt2 * inv2, 0.0),
+            ],
+            vec![
+                Complex::new(sqrt2 * inv2, 0.0),
+                Complex::new(-sqrt2 * inv2, 0.0),
+                Complex::new(0.0, 0.0),
+            ],
         ];
 
         // T-matrix: θ_1 = 1, θ_ψ = -1, θ_σ = e^{iπ/8}
         let sigma_angle = std::f64::consts::PI / 8.0;
         let t_matrix = vec![
-            vec![Complex::new(1.0, 0.0), Complex::new(0.0, 0.0), Complex::new(0.0, 0.0)],
-            vec![Complex::new(0.0, 0.0), Complex::new(-1.0, 0.0), Complex::new(0.0, 0.0)],
-            vec![Complex::new(0.0, 0.0), Complex::new(0.0, 0.0), Complex::new(sigma_angle.cos(), sigma_angle.sin())],
+            vec![
+                Complex::new(1.0, 0.0),
+                Complex::new(0.0, 0.0),
+                Complex::new(0.0, 0.0),
+            ],
+            vec![
+                Complex::new(0.0, 0.0),
+                Complex::new(-1.0, 0.0),
+                Complex::new(0.0, 0.0),
+            ],
+            vec![
+                Complex::new(0.0, 0.0),
+                Complex::new(0.0, 0.0),
+                Complex::new(sigma_angle.cos(), sigma_angle.sin()),
+            ],
         ];
 
         Self {
@@ -198,38 +243,31 @@ impl ModularTensorCategory {
 
     /// Get the total quantum dimension D = √(Σ d_i²).
     pub fn total_quantum_dimension(&self) -> f64 {
-        let sum: f64 = self.simple_objects.iter().map(|o| o.quantum_dimension.powi(2)).sum();
+        let sum: f64 = self
+            .simple_objects
+            .iter()
+            .map(|o| o.quantum_dimension.powi(2))
+            .sum();
         sum.sqrt()
     }
 
     /// Get the S-matrix as a nalgebra matrix.
     pub fn s_matrix_na(&self) -> DMatrix<Complex<f64>> {
-        let n = self.s_matrix.len();
-        let mut vals = Vec::with_capacity(n * n);
-        for row in &self.s_matrix {
-            for val in row {
-                vals.push(*val);
-            }
-        }
-        DMatrix::from_row_slice(n, n, &vals)
+        square_matrix(&self.s_matrix)
     }
 
     /// Get the T-matrix as a nalgebra matrix.
     pub fn t_matrix_na(&self) -> DMatrix<Complex<f64>> {
-        let n = self.t_matrix.len();
-        let mut vals = Vec::with_capacity(n * n);
-        for row in &self.t_matrix {
-            for val in row {
-                vals.push(*val);
-            }
-        }
-        DMatrix::from_row_slice(n, n, &vals)
+        square_matrix(&self.t_matrix)
     }
 
     /// Verify S-matrix unitarity: S† S = I.
     pub fn verify_s_unitarity(&self) -> bool {
         let s = self.s_matrix_na();
         let n = s.nrows();
+        if n == 0 {
+            return false;
+        }
         let product = s.adjoint() * &s;
         let identity = DMatrix::identity(n, n);
         (product - identity).norm() < 1e-8
@@ -241,7 +279,14 @@ impl ModularTensorCategory {
         let s = self.s_matrix_na();
         let n = s.nrows();
 
-        let labels: Vec<&str> = self.simple_objects.iter().map(|o| o.label.as_str()).collect();
+        let labels: Vec<&str> = self
+            .simple_objects
+            .iter()
+            .map(|o| o.label.as_str())
+            .collect();
+        if n == 0 || labels.len() != n {
+            return false;
+        }
 
         for i in 0..n {
             for j in 0..n {
@@ -251,7 +296,7 @@ impl ModularTensorCategory {
                     for l in 0..n {
                         let s_0l = s[(0, l)];
                         if s_0l.norm() < 1e-10 {
-                            continue;
+                            return false;
                         }
                         n_ijk += s[(i, l)] * s[(j, l)] * s[(k, l)].conj() / s_0l;
                     }
@@ -261,7 +306,7 @@ impl ModularTensorCategory {
                     // The Verlinde formula gives the actual coefficient as a real number
                     // (should be a non-negative integer)
                     let diff = (n_ijk.re - actual as f64).abs() + n_ijk.im.abs();
-                    if diff > 1e-4 {
+                    if diff.is_nan() || diff > 1e-4 {
                         return false;
                     }
                 }
@@ -287,57 +332,26 @@ impl ModularTensorCategory {
     /// Verify the modular relation: (ST)^3 = S².
     /// In a modular tensor category, (ST)^3 should equal a scalar multiple of S².
     pub fn verify_modular_relation(&self) -> bool {
+        // (ST)^3 = (p+ / D) S^2 with p+ the Gauss sum.
         let s = self.s_matrix_na();
         let t = self.t_matrix_na();
-
-        // (ST)^3
+        let d = self.total_quantum_dimension();
+        if s.nrows() == 0 || s.nrows() != t.nrows() || s.nrows() != self.simple_objects.len() {
+            return false;
+        }
+        let phase = self.gauss_sum() / Complex::new(d, 0.0);
         let st = &s * &t;
-        let st3 = &st * &st * &st;
-
-        // S²  
-        let s2 = &s * &s;
-
-        // Check if (ST)^3 is proportional to S²
-        // They should be equal up to a global phase for a valid MTC
-        // More precisely: S^2 = C (charge conjugation) and (ST)^3 = S^2 * C
-        // So (ST)^3 should equal some multiple of S^2
-        if s2.norm() < 1e-10 {
-            return true;
-        }
-        // Find the ratio of any non-zero element
-        let mut ratio = None;
-        for i in 0..s2.nrows() {
-            for j in 0..s2.ncols() {
-                if s2[(i, j)].norm() > 1e-8 {
-                    ratio = Some(st3[(i, j)] / s2[(i, j)]);
-                    break;
-                }
-            }
-            if ratio.is_some() { break; }
-        }
-
-        match ratio {
-            Some(r) => {
-                // Check that st3 = r * s2 element-wise
-                for i in 0..s2.nrows() {
-                    for j in 0..s2.ncols() {
-                        let expected = r * s2[(i, j)];
-                        if (st3[(i, j)] - expected).norm() > 1e-4 {
-                            return false;
-                        }
-                    }
-                }
-                // The ratio should have unit modulus
-                (r.norm() - 1.0).abs() < 1e-4
-            }
-            None => true,
-        }
+        let diff = &st * &st * &st - (&s * &s) * phase;
+        (phase.norm() - 1.0).abs() < 1e-4 && diff.iter().all(|x| x.norm() < 1e-4)
     }
 
     /// Verify T-matrix: should be diagonal with unit modulus entries.
     pub fn verify_t_diagonal(&self) -> bool {
         let t = self.t_matrix_na();
         let n = t.nrows();
+        if n == 0 {
+            return false;
+        }
         for i in 0..n {
             for j in 0..n {
                 if i == j {
@@ -355,9 +369,11 @@ impl ModularTensorCategory {
     /// Compute quantum dimensions from the S-matrix: d_i = S_{0i} / S_{00}.
     pub fn quantum_dimensions_from_s(&self) -> Vec<f64> {
         let s = self.s_matrix_na();
-        let n = s.nrows();
+        if s.nrows() == 0 {
+            return Vec::new();
+        }
         let s00 = s[(0, 0)];
-        (0..n).map(|i| (s[(0, i)] / s00).re).collect()
+        (0..s.nrows()).map(|i| (s[(0, i)] / s00).re).collect()
     }
 
     /// Compute the Gauss sum: Σ_i d_i² θ_i
@@ -498,4 +514,3 @@ mod tests {
         assert!((gs.norm() - d).abs() < 1e-6);
     }
 }
-

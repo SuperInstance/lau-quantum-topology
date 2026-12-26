@@ -18,12 +18,16 @@ pub mod anyon;
 pub mod braid;
 pub mod gates;
 pub mod jones;
-pub mod tqft;
 pub mod mtc;
+pub mod tqft;
 
-pub use anyon::{AnyonType, Anyon, FusionResult};
+pub use anyon::{Anyon, AnyonType, FusionResult};
 pub use braid::{Braid, BraidWord};
 pub use gates::TopologicalGate;
 pub use jones::jones_polynomial;
+pub use mtc::{FusionRule, ModularTensorCategory, SimpleObject};
 pub use tqft::{TQFT2D, TQFT3D};
-pub use mtc::{ModularTensorCategory, FusionRule, SimpleObject};
+
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;

@@ -2,8 +2,8 @@
 //!
 //! Implements CNOT, Hadamard, and other gates approximated via anyon braiding.
 
-use serde::{Serialize, Deserialize};
 use nalgebra::{Complex, DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A topological quantum gate constructed from braiding.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,7 +27,7 @@ impl TopologicalGate {
                 vec![Complex::new(inv_sqrt2, 0.0), Complex::new(inv_sqrt2, 0.0)],
                 vec![Complex::new(inv_sqrt2, 0.0), Complex::new(-inv_sqrt2, 0.0)],
             ],
-            braid_description: Some("Approximated by Fibonacci anyon braiding sequence".to_string()),
+            braid_description: None,
         }
     }
 
@@ -37,12 +37,32 @@ impl TopologicalGate {
         Self {
             name: "CNOT".to_string(),
             matrix: vec![
-                vec![Complex::new(1.0, 0.0), Complex::new(0.0, 0.0), Complex::new(0.0, 0.0), Complex::new(0.0, 0.0)],
-                vec![Complex::new(0.0, 0.0), Complex::new(1.0, 0.0), Complex::new(0.0, 0.0), Complex::new(0.0, 0.0)],
-                vec![Complex::new(0.0, 0.0), Complex::new(0.0, 0.0), Complex::new(0.0, 0.0), Complex::new(1.0, 0.0)],
-                vec![Complex::new(0.0, 0.0), Complex::new(0.0, 0.0), Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)],
+                vec![
+                    Complex::new(1.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                ],
+                vec![
+                    Complex::new(0.0, 0.0),
+                    Complex::new(1.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                ],
+                vec![
+                    Complex::new(0.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                    Complex::new(1.0, 0.0),
+                ],
+                vec![
+                    Complex::new(0.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                    Complex::new(1.0, 0.0),
+                    Complex::new(0.0, 0.0),
+                ],
             ],
-            braid_description: Some("Approximated by 6-strand Fibonacci braiding".to_string()),
+            braid_description: None,
         }
     }
 
@@ -54,7 +74,7 @@ impl TopologicalGate {
                 vec![Complex::new(0.0, 0.0), Complex::new(1.0, 0.0)],
                 vec![Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)],
             ],
-            braid_description: Some("Half-braid exchange of anyons".to_string()),
+            braid_description: None,
         }
     }
 
@@ -66,7 +86,7 @@ impl TopologicalGate {
                 vec![Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)],
                 vec![Complex::new(0.0, 0.0), Complex::new(0.0, 1.0)],
             ],
-            braid_description: Some("Phase from anyon braiding (π/2 rotation)".to_string()),
+            braid_description: None,
         }
     }
 
@@ -79,37 +99,41 @@ impl TopologicalGate {
                 vec![Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)],
                 vec![Complex::new(0.0, 0.0), Complex::new(pi4.cos(), pi4.sin())],
             ],
-            braid_description: Some("π/8 gate from Fibonacci braiding".to_string()),
+            braid_description: None,
         }
     }
 
     /// Convert to a nalgebra DMatrix.
     pub fn to_matrix(&self) -> DMatrix<Complex<f64>> {
+        // Empty or ragged matrices give a 0 by 0 matrix.
         let rows = self.matrix.len();
-        let cols = self.matrix[0].len();
-        let mut vals = Vec::with_capacity(rows * cols);
-        for row in &self.matrix {
-            for val in row {
-                vals.push(*val);
-            }
+        let cols = self.matrix.first().map_or(0, Vec::len);
+        if cols == 0 || self.matrix.iter().any(|r| r.len() != cols) {
+            return DMatrix::zeros(0, 0);
         }
-        DMatrix::from_row_slice(rows, cols, &vals)
+        DMatrix::from_fn(rows, cols, |i, j| self.matrix[i][j])
     }
 
     /// Check if the gate matrix is unitary.
     pub fn is_unitary(&self) -> bool {
         let mat = self.to_matrix();
         let n = mat.nrows();
-        let product = mat.adjoint() * &mat;
-        let identity = DMatrix::identity(n, n);
-        (product - identity).norm() < 1e-8
+        if n == 0 || n != mat.ncols() || n > 1024 {
+            return false;
+        }
+        (mat.adjoint() * &mat - DMatrix::identity(n, n)).norm() < 1e-8
     }
 
     /// Compose two gates (tensor product for parallel, matrix multiply for sequential).
     pub fn compose(&self, other: &TopologicalGate) -> TopologicalGate {
         let m1 = self.to_matrix();
         let m2 = other.to_matrix();
-        let result = &m2 * &m1; // Apply self first, then other
+        // Apply self first, then other. Mismatched sizes give an empty gate.
+        let result = if m2.ncols() == m1.nrows() {
+            &m2 * &m1
+        } else {
+            DMatrix::zeros(0, 0)
+        };
         let rows = result.nrows();
         let cols = result.ncols();
         let mut matrix = vec![vec![Complex::new(0.0, 0.0); cols]; rows];
@@ -121,10 +145,7 @@ impl TopologicalGate {
         TopologicalGate {
             name: format!("{}∘{}", other.name, self.name),
             matrix,
-            braid_description: Some(format!(
-                "Composition of {} and {}",
-                self.name, other.name
-            )),
+            braid_description: Some(format!("Composition of {} and {}", self.name, other.name)),
         }
     }
 
@@ -132,7 +153,14 @@ impl TopologicalGate {
     pub fn tensor(&self, other: &TopologicalGate) -> TopologicalGate {
         let m1 = self.to_matrix();
         let m2 = other.to_matrix();
-        let result = m1.kronecker(&m2);
+        // Results above side 1024 are not built (empty gate).
+        let result = if m1.nrows().saturating_mul(m2.nrows()) <= 1024
+            && m1.ncols().saturating_mul(m2.ncols()) <= 1024
+        {
+            m1.kronecker(&m2)
+        } else {
+            DMatrix::zeros(0, 0)
+        };
         let rows = result.nrows();
         let cols = result.ncols();
         let mut matrix = vec![vec![Complex::new(0.0, 0.0); cols]; rows];
@@ -154,9 +182,13 @@ impl TopologicalGate {
     /// Apply the gate to a state vector.
     pub fn apply(&self, state: &[Complex<f64>]) -> Vec<Complex<f64>> {
         let mat = self.to_matrix();
-        let input = DVector::from_column_slice(state);
-        let output = &mat * input;
-        output.iter().cloned().collect()
+        if mat.ncols() != state.len() {
+            return Vec::new();
+        }
+        (&mat * DVector::from_column_slice(state))
+            .iter()
+            .cloned()
+            .collect()
     }
 }
 

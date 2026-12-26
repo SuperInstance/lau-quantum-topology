@@ -1,84 +1,82 @@
-//! Jones polynomial computation from braids.
-//!
-//! The Jones polynomial V_L(t) is a knot/link invariant that can be computed
-//! from the Burau representation of a braid whose closure is the link.
-//!
-//! For a braid β ∈ B_n with exponent sum e:
-//!   V_L(t) = (-1)^{n-1} * (t^{1/2} - t^{-1/2})^{-1} * t^{(n-1)/2 - e} * det(I - ρ(β))
-//!
-//! where ρ is the reduced Burau representation evaluated at t.
+//! Jones polynomial of a braid closure by the Kauffman bracket state sum.
 
 use crate::braid::{Braid, BraidWord};
-use nalgebra::{Complex, DMatrix};
+use nalgebra::Complex;
 
-/// Compute the Jones polynomial of the closed braid.
-///
-/// Returns the Jones polynomial evaluated at t = e^{2πi/(2(r+2))} for SU(2)_r
-/// Chern-Simons theory, but here we compute it at a given parameter value.
-///
-/// The formula uses the reduced Burau representation:
-/// V(t) = (-1)^{n-1} * (t^{1/2} + t^{-1/2})^{-1} * det(I - ρ(β))
-/// where the normalization accounts for the writhe.
-pub fn jones_polynomial(braid: &Braid, t: Complex<f64>) -> Complex<f64> {
-    let n = braid.word.n;
-    let _e = braid.word.exponent_sum();
+/// Most crossings the state sum accepts (2^20 states).
+pub const MAX_CROSSINGS: usize = 20;
 
-    if n <= 1 {
-        return Complex::new(1.0, 0.0); // Unknot
+fn find(p: &mut [usize], mut x: usize) -> usize {
+    while p[x] != x {
+        p[x] = p[p[x]];
+        x = p[x];
     }
-
-    // Get unreduced Burau matrix
-    let burau = braid.burau_matrix(t);
-
-    // For the Jones polynomial via Burau:
-    // We compute det(I - ρ(β)) where ρ is the reduced Burau.
-    // Since we have the unreduced (n×n) version, the fixed vector (1,t,t²,...,t^{n-1})
-    // contributes a factor. The reduced Burau gives det(I_{n-1} - reduced(β)).
-    // We can extract this from the unreduced matrix.
-    // 
-    // Simplification: compute det(I - unreduced(β)) / det(I - t*unreduced(β))
-    // Actually, just use: V_L(t) = (-1)^{n-1} * (t^{1/2} - t^{-1/2})^{-1} * (-t)^{e/2} * det(I - ρ_red(β))
-    // For now, use a simpler computation from the unreduced matrix.
-
-    let identity = DMatrix::identity(n, n);
-    let diff = &identity - &burau;
-    let _det = diff.determinant();
-
-    // Normalize: divide out the contribution from the invariant subspace
-    // The invariant vector is v = (1, t, t², ..., t^{n-1})
-    // Contribution: 1 - v^T burau v / (v^T v) -- simplified
-    // Actually, for the unreduced Burau, I - ρ(β) has a kernel containing v (if β is identity),
-    // so det(I - ρ(β)) = 0 for identity braid. That's actually correct for the Jones poly
-    // of the unknot (closure of identity gives n parallel strands).
-    
-    // Use reduced Burau for Jones polynomial computation
-    let k = n - 1;
-    let reduced_burau = braid.reduced_burau_matrix(t);
-    let red_identity = DMatrix::identity(k, k);
-    let red_diff = &red_identity - &reduced_burau;
-    let det_red = if k > 0 { red_diff.determinant() } else { Complex::new(1.0, 0.0) };
-
-    let sqrt_t = {
-        let r = t.norm().sqrt();
-        let theta = t.arg() / 2.0;
-        Complex::from_polar(r, theta)
-    };
-    let inv_sqrt_t = Complex::new(1.0, 0.0) / sqrt_t;
-
-    let factor1 = Complex::new((-1.0_f64).powi(n as i32 - 1), 0.0);
-    let factor2 = Complex::new(1.0, 0.0) / (sqrt_t - inv_sqrt_t);
-    let writhe_correction = sqrt_t.powi(_e as i32);
-
-    factor1 * factor2 * det_red * writhe_correction
+    x
 }
 
-/// Compute the Jones polynomial of the unknot (trivially 1).
+/// Kauffman bracket `<D>(A)` of the closure diagram, with `<unknot> = 1`.
+///
+/// NaN for an invalid word, no strands, more than `MAX_CROSSINGS` crossings or
+/// more than 64 strands.
+pub fn kauffman_bracket(braid: &Braid, a: Complex<f64>) -> Complex<f64> {
+    let word = &braid.word;
+    let (n, c) = (word.n, word.generators.len());
+    if !word.is_valid() || n == 0 || n > 64 || c > MAX_CROSSINGS {
+        return Complex::new(f64::NAN, f64::NAN);
+    }
+    let delta = -a * a - (a * a).inv();
+    let mut total = Complex::new(0.0, 0.0);
+    for state in 0u32..1 << c {
+        // Points are strand segments; `top[i]` is the current one in column i.
+        let mut parent: Vec<usize> = (0..n + 2 * c).collect();
+        let mut top: Vec<usize> = (0..n).collect();
+        let mut next = n;
+        let mut power = 0i32;
+        for (bit, g) in word.generators.iter().enumerate() {
+            // sigma = A (identity) + A^-1 (cup-cap); inverse swaps A and A^-1.
+            let turn = state >> bit & 1 == 1;
+            power += if turn != g.positive { 1 } else { -1 };
+            if turn {
+                let i = g.index;
+                let (x, y) = (find(&mut parent, top[i]), find(&mut parent, top[i + 1]));
+                parent[x] = y;
+                parent[next] = next + 1;
+                top[i] = next;
+                top[i + 1] = next;
+                next += 2;
+            }
+        }
+        for i in 0..n {
+            let (x, y) = (find(&mut parent, top[i]), find(&mut parent, i));
+            parent[x] = y;
+        }
+        // Unused points (from `next` on) and the glued pairs are not loops.
+        let mut roots: Vec<usize> = (0..next).map(|x| find(&mut parent, x)).collect();
+        roots.sort_unstable();
+        roots.dedup();
+        total += a.powi(power) * delta.powi(roots.len() as i32 - 1);
+    }
+    total
+}
+
+/// Jones polynomial `V(t) = (-A^3)^(-writhe) <D>` with `A = t^(-1/4)`
+/// (principal root). NaN at `t = 0` and where `kauffman_bracket` is NaN.
+pub fn jones_polynomial(braid: &Braid, t: Complex<f64>) -> Complex<f64> {
+    if t.norm() == 0.0 {
+        return Complex::new(f64::NAN, f64::NAN);
+    }
+    let a = Complex::from_polar(t.norm().powf(-0.25), -t.arg() / 4.0);
+    let bracket = kauffman_bracket(braid, a);
+    let writhe = braid.word.exponent_sum().clamp(-64, 64) as i32;
+    (-a * a * a).powi(-writhe) * bracket
+}
+
 pub fn jones_unknot() -> Complex<f64> {
     Complex::new(1.0, 0.0)
 }
 
 /// Compute the Jones polynomial of the trefoil knot (closure of σ_1^3 in B_2).
-/// V(trefoil) = -t^{-4} + t^{-3} + t^{-1}
+/// V = t + t^3 - t^4 in this crate (sigma positive); the mirror has t -> 1/t.
 pub fn jones_trefoil(t: Complex<f64>) -> Complex<f64> {
     // Trefoil = closure of σ_0^3 in B_2
     let mut bw = BraidWord::identity(2);
@@ -103,14 +101,6 @@ pub fn jones_figure_eight(t: Complex<f64>) -> Complex<f64> {
     bw.sigma(1).sigma_inv(0).sigma(1).sigma_inv(0);
     let braid = Braid::new(bw);
     jones_polynomial(&braid, t)
-}
-
-/// Compute the Kauffman bracket <L> at parameter A.
-/// This is a variant computation useful for the Jones polynomial.
-pub fn kauffman_bracket(braid: &Braid, a: Complex<f64>) -> Complex<f64> {
-    // Simplified: use the Jones polynomial at t = A^{-4}
-    let t = a.powi(-4);
-    jones_polynomial(braid, t)
 }
 
 #[cfg(test)]
