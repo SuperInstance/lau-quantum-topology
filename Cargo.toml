@@ -6,6 +6,11 @@ license = "MIT"
 exclude = ["AGENT.md", "CLAUDE.md", "memory/", "target/"]
 repository = "https://github.com/SuperInstance/lau-quantum-topology"
 description = "Topological quantum computing for agent reasoning — anyons, braids, TQFT, and modular tensor categories"
+homepage = "https://github.com/SuperInstance/lau-quantum-topology"
+documentation = "https://docs.rs/lau-quantum-topology"
+readme = "README.md"
+keywords = ["quantum-topology", "anyons", "braids", "tqft", "jones-polynomial"]
+categories = ["mathematics", "science"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
