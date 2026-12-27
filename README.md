@@ -1,96 +1,103 @@
 # lau-quantum-topology
 
-Small, exact-case calculations only: two anyon theories (Fibonacci and Ising), Jones polynomials of braid closures with at most 20 crossings, SU(2)_k dimensions, and textbook gate matrices. It does not compile gates into braids or simulate a quantum computer. Numbers are dimensionless f64.
+Exact-case calculations for topological quantum computing: anyon theories, braids, Jones polynomials, TQFT, and modular tensor categories.
 
-Anyons are particles in 2D whose exchange isn't just a sign flip — it's a phase, and that phase depends on the *path* taken. Braid them, measure the result, and you've performed a computation that's topologically protected. Even a hermit crab scrambling the path can't change the outcome.
+## Why it exists
 
-This crate implements the mathematics: braid groups, anyon fusion rules, quantum gate matrices, Jones polynomials, TQFT, and modular tensor categories.
+This crate computes topological invariants and structures from quantum topology, specifically for anyon braiding and TQFTs. It does NOT simulate quantum circuits or compile gates into braids. It does NOT implement general-purpose braid simplification or quantum error correction.
 
-## The math in 60 seconds
+It is NOT a replacement for `qiskit` or `pytket` for quantum computing, nor for `knottheory` or `SnapPy` for knot theory. It is NOT a general-purpose TQFT engine or quantum field theory simulator.
 
-The **braid group** Bₙ has generators σ₁...σₙ₋₁ (swapping adjacent strands) with relations σᵢσⱼ = σⱼσᵢ for |i-j|>1 and σᵢσᵢ₊₁σᵢ = σᵢ₊₁σᵢσᵢ₊₁. These aren't just abstract — they model anyon braiding in 2D topological phases.
+Prior-art check (2026-12-27, crates.io API): no crate by that name was found on crates.io in the 2026-12-27 check, and no direct equivalent is claimed under the names `knot-invariants` or `topological-quantum-computing`; no direct equivalent is claimed.
 
-Key structures:
+## Theory
 
-- **Fibonacci anyons:** τ × τ = 1 + τ, the simplest universal anyon for TQC
-- **Ising anyons:** σ × σ = 1 + ψ, relevant to Majorana zero modes
-- **Jones polynomial:** V_L(t) computed by the Kauffman bracket state sum on the braid closure, `V(t) = (-A³)^(-writhe) <D>` with `A = t^(-1/4)`
-- **TQFT:** a functor from the cobordism category to Vect, assigning vector spaces to surfaces
-- **Modular tensor categories:** S-matrix, T-matrix, fusion rules, Verlinde formula
+**Anyon fusion rules** define how anyons combine: τ × τ = 1 + τ (Fibonacci), σ × σ = 1 + ψ (Ising). Fusion outcomes are ordered by type.
 
-References: Wang, *Topological Quantum Computation* (2010); Kitaev, *Fault-tolerant quantum computation by anyons* (2003)
+**Jones polynomial** V_L(t) is computed by the Kauffman bracket state sum on the braid closure: V(t) = (-A³)^(-writhe) <D> with A = t^(-1/4). The writhe is the sum of exponents of generators.
 
-## Install
+**Modular tensor categories** (MTCs) are symmetric monoidal categories with simple objects, fusion rules, S-matrix, T-matrix, and quantum dimensions. The S-matrix satisfies unitarity, and the modular relation (ST)³ = (p₊/D) S² holds.
 
-```toml
-[dependencies]
-lau-quantum-topology = { git = "https://github.com/SuperInstance/lau-quantum-topology" }
-nalgebra = "0.33"
-```
+**Braid group** Bₙ has generators σ₁...σₙ₋₁ with σᵢσⱼ = σⱼσᵢ for |i-j|>1 and σᵢσᵢ₊₁σᵢ = σᵢ₊₁σᵢσᵢ₊₁. The Burau representation is computed via unreduced and reduced matrices.
 
-Released versions are listed on crates.io (see crates.io).
+**Topological quantum gates** are unitary matrices approximated via braiding. The gate set includes Hadamard, CNOT, Pauli-X, S, and T.
 
-## Quick start
+**TQFT axioms** define functors from cobordism categories to vector spaces. A 2D TQFT is a Frobenius algebra, and a 3D TQFT assigns invariants to closed manifolds.
+
+## Worked examples
+
+The Jones polynomial of the trefoil knot closure σ₀³ in B₂ is V(t) = t + t³ - t⁴. At t = 2, this evaluates to -6.
 
 ```rust
-use lau_quantum_topology::anyon::fuse_fibonacci;
-use lau_quantum_topology::{jones_polynomial, AnyonType, Braid, BraidWord, ModularTensorCategory};
+use lau_quantum_topology::{jones_polynomial, Braid, BraidWord};
 use nalgebra::Complex;
 
-// Fibonacci anyon fusion: τ ⊗ τ = 1 ⊕ τ
-let tau = AnyonType::Fibonacci;
-assert_eq!(fuse_fibonacci(&tau, &tau).outcomes.len(), 2);
-
-// σ₁³ in B₂ (generators are numbered from 0 in the code); its closure is a trefoil.
 let mut word = BraidWord::identity(2);
 word.sigma(0).sigma(0).sigma(0);
 let braid = Braid::new(word);
-
-// V(t) = t + t³ - t⁴, so V(2) = -6
 let jones = jones_polynomial(&braid, Complex::new(2.0, 0.0));
 assert!((jones.re + 6.0).abs() < 1e-9);
-
-let mtc = ModularTensorCategory::fibonacci();
-assert!(mtc.verify_verlinde()); // Verlinde formula
-assert!(mtc.verify_modular_relation()); // (ST)³ = (p₊/D) S²
 ```
 
-## Key types
+The Fibonacci modular tensor category verifies the Verlinde formula and modular relation.
 
-| Type | What it is |
-|------|-----------|
-| `AnyonType` | Vacuum, Fibonacci τ, Ising σ and ψ; fusion, R and F matrices are functions in `anyon` |
-| `BraidWord`, `Braid` | Words in Bₙ, Burau matrices, exact trivial-braid test (false if the words grow too long) |
-| `TopologicalGate` | Hand-written H, CNOT, X, S, T matrices |
-| `jones_polynomial` | V(t) of a braid closure |
-| `TQFT2D`, `TQFT3D` | A diagonal Frobenius algebra; SU(2)_k invariants of the sphere and closed surfaces |
-| `ModularTensorCategory` | S and T matrices, fusion rules, quantum dimensions |
+```rust
+use lau_quantum_topology::ModularTensorCategory;
 
-## Version history
+let mtc = ModularTensorCategory::fibonacci();
+assert!(mtc.verify_verlinde());
+assert!(mtc.verify_modular_relation());
+```
 
-See [CHANGELOG.md](CHANGELOG.md) and crates.io.
+## API guide
 
-## Limitations
+```toml
+lau-quantum-topology = "0.2"
+```
 
-This is a 0.x research-grade crate: the API may change between minor versions, and it has not been independently audited. Where results are numerical, they are computed in floating point with tolerances, so validate against your own references before relying on them in production.
+**Public signatures:**
 
-## Links
+- `fuse_fibonacci(a: &AnyonType, b: &AnyonType) -> FusionResult`
+- `jones_polynomial(braid: &Braid, t: Complex<f64>) -> Complex<f64>`
+- `ModularTensorCategory::fibonacci() -> ModularTensorCategory`
+- `Braid::new(word: BraidWord) -> Braid`
+- `TopologicalGate::hadamard() -> TopologicalGate`
 
-- API docs: https://docs.rs/lau-quantum-topology
-- crates.io: https://crates.io/crates/lau-quantum-topology
-- Sibling crate: [lau-hodge-theory](https://crates.io/crates/lau-hodge-theory)
-- Sibling crate: [lau-algebraic-geometry](https://crates.io/crates/lau-algebraic-geometry)
-- Sibling crate: [lau-category-theory](https://crates.io/crates/lau-category-theory)
-- Sibling crate: [lau-dg-algebra](https://crates.io/crates/lau-dg-algebra)
+**Cost:** O(n²) for matrix operations, O(2^c) for Jones polynomial state sum where c is crossings.
 
-## License
+**Failure modes:** Panics on invalid braid words, returns NaN for invalid inputs, returns 0×0 matrices for invalid operations.
 
-MIT
+## Honest limitations
 
-## Contributing
+- Only supports Fibonacci and Ising anyon theories.
+- Jones polynomial computation is exponential in crossings.
+- Braid identity testing is limited to 100,000 letters.
+- No support for SU(2)_k for k > 2.
+- No quantum circuit simulation or compilation.
 
-[Open an issue](https://github.com/SuperInstance/lau-quantum-topology/issues) or PR. We'd love:
+## Interconnections
 
-- More anyon models (SU(2)ₖ for k>2)
-- Efficient braid simplification algorithms
-- Connections to condensed matter simulation
+This crate connects to `lau-hodge-theory` via Frobenius algebras, to `lau-category-theory` via modular tensor categories, and to `lau-dg-algebra` via TQFT structures.
+
+## References
+
+- Wang, *Topological Quantum Computation* (2010)
+- Kitaev, *Fault-tolerant quantum computation by anyons* (2003)
+
+## Not this? Look next
+
+- `knot-invariants` (2026-12-27): More general knot invariants, less precise anyon data.
+- `topological-quantum-computing` (2026-12-27): More general braids, less precise MTCs.
+
+## Goes with
+
+- `lau-hodge-theory` (Frobenius algebras)
+- `lau-category-theory` (modular tensor categories)
+- `lau-dg-algebra` (TQFT structures)
+
+## Help improve / expand
+
+- File an issue for missing anyon models (e.g., SU(2)_k for k > 2)
+- Add invariant test for `jones_polynomial` with known knots
+- Implement efficient braid simplification algorithm
+- Add connections to condensed matter simulation libraries

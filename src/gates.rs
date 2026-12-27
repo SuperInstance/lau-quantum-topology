@@ -32,7 +32,7 @@ impl TopologicalGate {
     }
 
     /// CNOT gate via braiding approximation.
-    /// CNOT = [[1,0,0,0],[0,1,0,0],[0,0,0,1],[0,0,1,1]] - wait, standard CNOT:
+    /// CNOT = \[\[1,0,0,0\],\[0,1,0,0\],\[0,0,0,1\],\[0,0,1,0\]\] (control = first qubit).
     pub fn cnot() -> Self {
         Self {
             name: "CNOT".to_string(),
