@@ -7,9 +7,11 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - run: cargo fmt -- --check
       - run: cargo check
       - run: cargo test
       - run: cargo clippy -- -D warnings

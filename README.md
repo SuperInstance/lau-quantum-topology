@@ -70,6 +70,19 @@ assert!(mtc.verify_modular_relation()); // (ST)³ = (p₊/D) S²
 
 See [CHANGELOG.md](CHANGELOG.md) and crates.io.
 
+## Limitations
+
+This is a 0.x research-grade crate: the API may change between minor versions, and it has not been independently audited. Where results are numerical, they are computed in floating point with tolerances, so validate against your own references before relying on them in production.
+
+## Links
+
+- API docs: https://docs.rs/lau-quantum-topology
+- crates.io: https://crates.io/crates/lau-quantum-topology
+- Sibling crate: [lau-hodge-theory](https://crates.io/crates/lau-hodge-theory)
+- Sibling crate: [lau-algebraic-geometry](https://crates.io/crates/lau-algebraic-geometry)
+- Sibling crate: [lau-category-theory](https://crates.io/crates/lau-category-theory)
+- Sibling crate: [lau-dg-algebra](https://crates.io/crates/lau-dg-algebra)
+
 ## License
 
 MIT
